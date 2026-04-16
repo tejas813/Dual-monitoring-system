@@ -1,0 +1,110 @@
+/*********** BLYNK CONFIG ***********/
+#define BLYNK_TEMPLATE_ID "TMPL3nibBdEvS"
+#define BLYNK_TEMPLATE_NAME "Air"
+#define BLYNK_PRINT Serial
+
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+
+#include <SPI.h>
+#include <U8g2lib.h>
+
+/*********** OLED SPI PINS ***********/
+#define OLED_CLK   18
+#define OLED_MOSI  23
+#define OLED_CS    5
+#define OLED_DC    16
+#define OLED_RST   17
+
+U8G2_SH1106_128X64_NONAME_F_4W_HW_SPI oled(
+  U8G2_R0, OLED_CS, OLED_DC, OLED_RST
+);
+
+/*********** WIFI & BLYNK ***********/
+char auth[] = "2lLHi2y3XYI8pSissyafKAcZ2ZplG3PX";
+char ssid[] = "Tejas";
+char pass[] = "12345678.";
+
+/*********** SENSOR PINS ***********/
+#define MQ2_PIN     34
+#define MQ135_PIN   35
+
+/*********** BUZZER PIN ***********/
+#define BUZZER_PIN  25
+
+int mq2Value = 0;
+int mq135Value = 0;
+
+void setup() {
+  Serial.begin(115200);
+
+  // ---- Buzzer Init ----
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  // ---- OLED Init ----
+  oled.begin();
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_ncenB08_tr);
+  oled.drawStr(0, 12, "Gas & Air Monitor");
+  oled.drawStr(0, 28, "Connecting WiFi...");
+  oled.sendBuffer();
+
+  // ---- Connect to Blynk ----
+  Blynk.begin(auth, ssid, pass);
+
+  oled.clearBuffer();
+  oled.drawStr(0, 12, "Blynk Connected");
+  oled.sendBuffer();
+  delay(1000);
+}
+
+void loop() {
+  Blynk.run();
+
+  // ---- Read Sensors ----
+  mq2Value = analogRead(MQ2_PIN);
+  mq135Value = analogRead(MQ135_PIN);
+
+  Serial.print("MQ2: ");
+  Serial.print(mq2Value);
+  Serial.print("  MQ135: ");
+  Serial.println(mq135Value);
+
+  // ---- Send to Blynk ----
+  Blynk.virtualWrite(V0, mq2Value);
+  Blynk.virtualWrite(V1, mq135Value);
+
+  // ---- Alert Events ----
+  if (mq2Value > 1000) {
+    Blynk.logEvent("gas_high_alert", "⚠ High Gas Level Detected (MQ2)");
+  }
+
+  if (mq135Value > 1500) {
+    Blynk.logEvent("air_quality_bad", "⚠ Poor Air Quality Detected (MQ135)");
+  }
+
+  // ---- Buzzer Control ----
+  if (mq2Value > 1000 || mq135Value > 1500) {
+    digitalWrite(BUZZER_PIN, HIGH);   // ON
+  } else {
+    digitalWrite(BUZZER_PIN, LOW);    // OFF
+  }
+
+  // ---- OLED Display ----
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_ncenB08_tr);
+  oled.drawStr(0, 12, "Gas & Air Monitor");
+
+  oled.setCursor(0, 36);
+  oled.print("MQ2: ");
+  oled.print(mq2Value);
+
+  oled.setCursor(0, 60);
+  oled.print("MQ135: ");
+  oled.print(mq135Value);
+
+  oled.sendBuffer();
+
+  delay(900);
+}
